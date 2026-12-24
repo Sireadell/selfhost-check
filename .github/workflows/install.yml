@@ -1,0 +1,41 @@
+name: install
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: future-agi/future-agi
+          ref: 9b929de6662a18e31ef9a0fb05af34a67864f4fa
+          persist-credentials: false
+      - name: Machine
+        run: free -g; nproc; df -h /; docker --version; docker compose version
+      - name: Install
+        run: |
+          PASS="$(openssl rand -hex 16)Aa1!"; echo "::add-mask::$PASS"
+          export FAGI_ADMIN_EMAIL=admin@example.com FAGI_ADMIN_NAME=Admin FAGI_ADMIN_PASSWORD="$PASS"
+          ./bin/install -y --no-telemetry
+      - name: Check it answers
+        run: |
+          curl -fsS http://localhost:8000/health/; echo
+          curl -fsS -o /dev/null -w 'ui %{http_code}\n' http://localhost:3000
+          docker compose ps; docker stats --no-stream; df -h /
+      - name: Screenshot
+        run: |
+          mkdir -p /tmp/shot && cd /tmp/shot && npm init -y >/dev/null && npm i playwright >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          npx playwright screenshot --wait-for-timeout 8000 http://localhost:3000 /tmp/shot/ui.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shot
+          path: /tmp/shot/ui.png
+      - name: Logs on failure
+        if: failure()
+        run: docker compose ps -a; docker compose logs --tail 80
